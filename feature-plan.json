@@ -48,7 +48,7 @@
     {
       "id": "implement-streaming-support",
       "title": "Server-sent events streaming for chat completions",
-      "status": "planned",
+      "status": "done",
       "acceptance": [
         "Add stream=true support to chat completions",
         "Implement SSE response format",

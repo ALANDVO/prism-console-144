@@ -39,7 +39,7 @@ Tests: `tests/test_routing_strategy.py - new test file for routing strategy`
 
 ### implement-streaming-support — Server-sent events streaming for chat completions
 
-Status: planned
+Status: done
 
 Acceptance:
 - Add stream=true support to chat completions
