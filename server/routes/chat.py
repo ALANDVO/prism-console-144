@@ -144,7 +144,8 @@ async def chat_completions(request: ChatCompletionRequest, session: AsyncSession
                 "prompt_tokens": len(str(request.messages)),
                 "completion_tokens": len(response_text) // 4,
                 "total_tokens": len(str(request.messages)) + len(response_text) // 4
-            }
+            },
+            "headers": {}
         }
     
     # If streaming, use SSE response
@@ -202,6 +203,15 @@ async def chat_completions(request: ChatCompletionRequest, session: AsyncSession
     else:
         response_text = f"Mock response to: {request.messages[-1].content if request.messages else 'empty'} (No healthy providers configured)"
     
+    # Include custom headers from API key if configured (for OpenAI-compatible providers like OpenCode Go)
+    response_headers = {}
+    if selected_api_key and selected_api_key.headers:
+        try:
+            import json
+            response_headers = json.loads(selected_api_key.headers)
+        except (json.JSONDecodeError, TypeError):
+            response_headers = {}
+
     return {
         "object": "chat.completion",
         "id": f"chatcmpl-{uuid.uuid4().hex[:29]}",
@@ -221,5 +231,6 @@ async def chat_completions(request: ChatCompletionRequest, session: AsyncSession
             "prompt_tokens": len(str(request.messages)),
             "completion_tokens": len(response_text) // 4,
             "total_tokens": len(str(request.messages)) + len(response_text) // 4
-        }
+        },
+        "headers": response_headers
     }

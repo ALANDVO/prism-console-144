@@ -52,6 +52,7 @@ class APIKey(Base):
     last_health_check = Column(DateTime, nullable=True)
     last_health_error = Column(Text, nullable=True)
     models_cache = Column(Text, nullable=True)  # JSON cached models list
+    headers = Column(Text, nullable=True)  # JSON string of custom HTTP headers
     created_at = Column(DateTime, default=datetime.utcnow)
     updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
     
@@ -135,7 +136,7 @@ class ProviderResponse(BaseModel):
     last_health_check: Optional[datetime]
     last_health_error: Optional[str]
     routing_strategy: Optional[str] = None  # round_robin, random, priority
-    routing_strategy: Optional[str] = None  # round_robin, random, priority
+    headers: Optional[str] = None  # JSON string of custom HTTP headers
     created_at: datetime
     updated_at: datetime
     
@@ -147,13 +148,14 @@ class APIKeyCreate(BaseModel):
     provider_id: int
     name: str = Field(..., min_length=1, max_length=100)
     api_key: str = Field(..., min_length=10)  # The actual key, will be hashed
+    headers: Optional[str] = None  # JSON string of custom HTTP headers
 
 
 class APIKeyUpdate(BaseModel):
     name: Optional[str] = Field(None, max_length=100)
     is_enabled: Optional[bool] = None
     routing_strategy: Optional[str] = None  # round_robin, random, priority
-    routing_strategy: Optional[str] = None  # round_robin, random, priority
+    headers: Optional[str] = None  # JSON string of custom HTTP headers
 
 
 class APIKeyResponse(BaseModel):
@@ -166,7 +168,7 @@ class APIKeyResponse(BaseModel):
     last_health_check: Optional[datetime]
     last_health_error: Optional[str]
     routing_strategy: Optional[str] = None  # round_robin, random, priority
-    routing_strategy: Optional[str] = None  # round_robin, random, priority
+    headers: Optional[str] = None  # JSON string of custom HTTP headers
     created_at: datetime
     updated_at: datetime
     
