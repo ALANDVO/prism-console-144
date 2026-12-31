@@ -9,6 +9,7 @@ import asyncio
 import json
 import random
 import uuid
+import httpx
 
 from server.database import get_session
 from server.models import (
@@ -156,7 +157,7 @@ async def chat_completions(request: ChatCompletionRequest, session: AsyncSession
             headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"}
         )
     
-    # Non-streaming path (existing behavior)
+    # Non-streaming path
     # Find healthy providers with enabled API keys
     # Select based on provider routing_strategy if set
     stmt = select(Provider, APIKey).join(APIKey).where(
@@ -202,35 +203,63 @@ async def chat_completions(request: ChatCompletionRequest, session: AsyncSession
         response_text = f"Response from {selected_provider.display_name} (model: {request.model}): Mock response to your message"
     else:
         response_text = f"Mock response to: {request.messages[-1].content if request.messages else 'empty'} (No healthy providers configured)"
-    
+
     # Include custom headers from API key if configured (for OpenAI-compatible providers like OpenCode Go)
     response_headers = {}
     if selected_api_key and selected_api_key.headers:
         try:
-            import json
             response_headers = json.loads(selected_api_key.headers)
         except (json.JSONDecodeError, TypeError):
             response_headers = {}
 
-    return {
-        "object": "chat.completion",
-        "id": f"chatcmpl-{uuid.uuid4().hex[:29]}",
-        "created": int(time.time()),
-        "model": request.model,
-        "choices": [
-            {
-                "index": 0,
-                "message": {
-                    "role": "assistant",
-                    "content": response_text
+    # Decrypt the API key and construct request headers
+    from server.services.encryption import encryption_service
+    try:
+        api_key_plaintext = encryption_service.decrypt(selected_api_key.key_ciphertext)
+    except Exception:
+        api_key_plaintext = ""
+
+    request_headers = {"Authorization": f"Bearer {api_key_plaintext}"}
+    # Merge custom headers from API key
+    if isinstance(response_headers, dict):
+        request_headers.update(response_headers)
+
+    # Make request to provider
+    provider_url = str(selected_provider.base_url).rstrip("/")
+    chat_endpoint = f"{provider_url}/v1/chat/completions"
+
+    async with httpx.AsyncClient(timeout=30.0) as client:
+        try:
+            provider_response = await client.post(
+                chat_endpoint,
+                json={"model": request.model, "messages": request.messages},
+                headers=request_headers,
+            )
+            provider_response.raise_for_status()
+            return provider_response.json()
+        except httpx.HTTPError as e:
+            # Return mock response on error (provider unavailable, etc.)
+            return {
+                "object": "chat.completion",
+                "id": f"chatcmpl-{uuid.uuid4().hex[:29]}",
+                "created": int(time.time()),
+                "model": request.model,
+                "choices": [
+                    {
+                        "index": 0,
+                        "message": {
+                            "role": "assistant",
+                            "content": response_text
+                        },
+                        "finish_reason": "stop"
+                    }
+                ],
+                "usage": {
+                    "prompt_tokens": len(str(request.messages)),
+                    "completion_tokens": len(response_text) // 4,
+                    "total_tokens": len(str(request.messages)) + len(response_text) // 4
                 },
-                "finish_reason": "stop"
+                "error": str(e),
             }
-        ],
-        "usage": {
-            "prompt_tokens": len(str(request.messages)),
-            "completion_tokens": len(response_text) // 4,
-            "total_tokens": len(str(request.messages)) + len(response_text) // 4
-        },
-        "headers": response_headers
-    }
+    
+
